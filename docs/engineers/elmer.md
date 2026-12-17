@@ -1,17 +1,25 @@
-# Elmer — Auth, Users, Hero, Settings & Media uploads
+# Elmer — the whole project
 
-Project lead. Owns everything to do with logging in and who has access, plus the home page hero, site-wide settings, and media uploads (taken over from Yahya on 2026-10-26 because the hero was blocked on them). Also provisions the hosted services and shares credentials with the team.
+Elmer is the only engineer and owns every feature end to end: database, API, admin UI, public UI, security and infra. Elmer also provisions the hosted services and holds their credentials.
 
 ## Features owned
 
-| Feature         | DB                                      | API                                                                                                                                                                                   | Admin UI                                                                                                      | Public UI                                                                       |
-| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Auth            | `User`, `RefreshToken`                  | `POST /api/auth/login`, `/logout`, `/refresh`, `/change-password`, `GET /api/auth/me`                                                                                                 | Login page, forced password change, auth state / route guard                                                  | —                                                                               |
-| User management | `User`                                  | `/api/admin/users` (list, create, change role, reset temp password, deactivate). `SUPER_ADMIN` only.                                                                                  | Users page                                                                                                    | —                                                                               |
-| Hero            | `Hero`                                  | `GET /api/hero`, `PUT /api/admin/hero`                                                                                                                                                | Hero editor: photo/video toggle + preview, using the media picker                                             | Home page hero section                                                          |
-| Site settings   | `SiteSettings`                          | `GET /api/settings`, `PUT /api/admin/settings`                                                                                                                                        | Settings page                                                                                                 | Footer (socials, contact email, join link)                                      |
-| Home page       | —                                       | —                                                                                                                                                                                     | —                                                                                                             | Home layout: hero, mission, upcoming events (Abduraheem's data), sponsors strip |
-| Media uploads   | `Media` (Yahya's model, already merged) | `POST /api/admin/media/upload-url` (presign), `POST /api/admin/media` (save after upload), `DELETE /api/admin/media/:id`; presigned GET helper used by every route that returns media | Upload component with progress; reusable **media picker** used by hero, leadership, events, sponsors, gallery | Responsive image/video components that use the presigned URLs from the API      |
+| Feature               | DB                                   | API                                                                                                                                                                                   | Admin UI                                                                                                      | Public UI                                                                  |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Auth                  | `User`, `RefreshToken`               | `POST /api/auth/login`, `/logout`, `/refresh`, `/change-password`, `GET /api/auth/me`                                                                                                 | Login page, forced password change, auth state / route guard                                                  | —                                                                          |
+| User management       | `User`                               | `/api/admin/users` (list, create, change role, reset temp password, deactivate). `SUPER_ADMIN` only.                                                                                  | Users page                                                                                                    | —                                                                          |
+| Site settings         | `SiteSettings`                       | `GET /api/settings`, `PUT /api/admin/settings`                                                                                                                                        | Settings page                                                                                                 | Footer (socials, contact email, join link)                                 |
+| Media uploads         | `Media`                              | `POST /api/admin/media/upload-url` (presign), `POST /api/admin/media` (save after upload), `DELETE /api/admin/media/:id`; presigned GET helper used by every route that returns media | Upload component with progress; reusable **media picker** used by hero, leadership, events, sponsors, gallery | Responsive image/video components that use the presigned URLs from the API |
+| Media library         | `Media`                              | `GET /api/admin/media` (paginated, filter by type)                                                                                                                                    | Media library page: browse, alt text, delete                                                                  | —                                                                          |
+| Hero                  | `Hero`                               | `GET /api/hero`, `PUT /api/admin/hero`                                                                                                                                                | Hero editor: photo/video toggle + preview, using the media picker                                             | Home page hero section                                                     |
+| Home page             | —                                    | —                                                                                                                                                                                     | —                                                                                                             | Home layout: hero, mission, upcoming events, sponsors strip                |
+| Events                | `Event`                              | `GET /api/events` (upcoming/past), `/api/admin/events` CRUD                                                                                                                           | Events editor (image via the media picker)                                                                    | Events page; "upcoming events" on the home page                            |
+| Sponsors              | `Sponsor`                            | `GET /api/sponsors`, `/api/admin/sponsors` CRUD                                                                                                                                       | Sponsors editor (logo via the media picker, tier)                                                             | Sponsors/Partners page; sponsors strip on the home page                    |
+| Gallery               | `GalleryItem`                        | `GET /api/gallery`, `/api/admin/gallery` CRUD + reorder                                                                                                                               | Gallery editor                                                                                                | Gallery page                                                               |
+| Leadership            | `LeadershipMember`                   | `GET /api/leadership`, `/api/admin/leadership` CRUD + reorder                                                                                                                         | Leadership editor with drag-to-reorder (photo via the media picker)                                           | Leadership page (e-board, chairs)                                          |
+| About                 | — (static, or `SiteSettings` fields) | —                                                                                                                                                                                     | —                                                                                                             | About page                                                                 |
+| Join / Contact        | — (uses `SiteSettings`)              | —                                                                                                                                                                                     | —                                                                                                             | Join/Contact page                                                          |
+| Programs / Committees | — (static to start)                  | —                                                                                                                                                                                     | —                                                                                                             | Programs page                                                              |
 
 Plus the seed script: `pnpm --filter api seed:admin`.
 
@@ -22,50 +30,61 @@ Plus the seed script: `pnpm --filter api seed:admin`.
 - Refresh tokens stored hashed and rotated on every use; revoked on logout, deactivation and password reset.
 - `requireAuth` and `requireRole` hooks; block other admin routes while `must_change_password` is true.
 - Role safeguards: there is always at least one `SUPER_ADMIN`, and nobody can delete or demote themselves.
+- `@fastify/cors`: allow only `WEB_ORIGIN` and `ADMIN_ORIGIN`, with credentials for the admin origin.
+- `@fastify/rate-limit`: strict limit on `POST /api/auth/login` (and `/refresh`, `/change-password`), a sensible global limit elsewhere.
+- `@fastify/helmet`: security headers.
+- Input validation on every route via the shared zod schemas.
 - Media: an allow-list of MIME types (e.g. `image/jpeg`, `image/png`, `image/webp`, `video/mp4`) and size limits per type, checked **before** issuing a presigned URL.
 - Presigned upload URLs are short-lived (a few minutes) and tied to one generated object key. The client never chooses the key.
 - The bucket stays **private**. Reads go through presigned GET URLs (max 7 days) that the API signs; never make objects public. The access key and secret key stay out of git and out of the browser.
+- Bucket CORS (set through Filebase's S3 API, e.g. `aws s3api put-bucket-cors --endpoint-url https://s3.filebase.io`): allow PUT only from the admin origin(s), and GET from the web and admin origins.
 
 ## Infra responsibilities
 
-- Provision Neon (`main`, `dev-elmer`, `dev-yahya`, `dev-abduraheem`) and the Filebase bucket (one private bucket, shared by dev and prod) + its access key and secret key; share credentials privately.
+- Neon (`main` = production, `dev-elmer` for development) and the Filebase bucket (one private bucket, shared by dev and prod) + its access key and secret key.
 - API deployment on Render (Dockerfile + service config).
+- Migration-on-deploy: run `prisma migrate deploy` against production as part of the API release.
+- Cloudflare Pages projects for `apps/web` and `apps/admin`: build settings, env vars, PR previews.
+- Domain/DNS on Cloudflare: `nsbe.<domain>`, `admin.`, `api.`; check cookies work across the subdomains.
 - GitHub Actions CI and branch protection on `main`.
 
 ## Hand-written tasks
 
 Write these yourself. Your agent will explain and review, but won't write them.
 
-The media upload work taken over from Yahya is **not** hand-written: its hand-written tasks (presign route, MIME/size validation, upload component) were dropped when it was reassigned, so the agent may write them.
+Media uploads are **not** hand-written (presign route, MIME/size validation and upload component included), so the agent may write them.
 
 | Layer    | Task                                                                                                           | What you'll learn                                                                                                |
 | -------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | DB       | `User` model in `schema.prisma` + the first migration                                                          | Prisma schema syntax, enums, unique constraints, `@@map`, how migrations are generated and applied               |
 | API      | `POST /api/auth/login` route                                                                                   | Fastify routing, zod request validation, setting cookies, returning proper status codes                          |
+| API      | Admin events CRUD routes (`/api/admin/events`) with zod validation                                             | REST design (verbs, status codes, 404 vs 400), Fastify + zod type provider, service/route separation             |
 | Security | argon2 hash/verify helpers + the `requireAuth` preHandler hook                                                 | Why passwords are hashed rather than encrypted, timing-safe comparison, verifying JWTs, Fastify hooks            |
+| Security | `@fastify/rate-limit` on the auth routes + CORS configuration                                                  | What CORS protects against (and what it doesn't), credentials + origins, brute-force mitigation                  |
 | Frontend | Admin login form + auth state (the current-user query and a protected-route wrapper)                           | react-hook-form + zod, TanStack Query, cookie-based auth from the browser's side, redirecting                    |
 | Frontend | Login form extras: show/hide password + Caps Lock warning                                                      | `useState`, event handlers, controlled UI state                                                                  |
 | Frontend | Home page hero video: play/pause button, honours `prefers-reduced-motion` via a `usePrefersReducedMotion` hook | `useState`, `useRef` (DOM access), `useEffect` with cleanup (subscribing to `matchMedia`), writing a custom hook |
+| Frontend | Public Events page with TanStack Query                                                                         | Data fetching, loading/error states, caching, splitting upcoming vs past events, date formatting                 |
 | Infra    | `.github/workflows/ci.yml`                                                                                     | GitHub Actions syntax, caching pnpm, running lint/typecheck/test on PRs                                          |
+| Infra    | `prisma migrate deploy` step in the API release                                                                | Why dev and prod migrations differ, safe production schema changes                                               |
+| Infra    | Cloudflare Pages deploy config for web + admin                                                                 | Static hosting, build commands in a monorepo, environment variables at build time, preview deploys               |
 
 ## Order of work
 
-1. **Week 1:** scaffold with the team; provision Neon branches + the Filebase bucket; CI workflow (hand-written).
-2. **Weeks 2–3:** `User`/`RefreshToken` models → hashing + login + `requireAuth` → refresh/logout/me → login form + auth state → user management API + page → seed script.
-3. **Weeks 4–5:** site settings → media uploads (presign + validation → upload component → save endpoint → presigned GET helper → media picker) → hero (API + editor + home section) → home page layout.
-4. **Week 6:** Render production deploy, domain + cookie check across subdomains.
+Done: scaffold, CI, auth, user management, site settings, public site shell (see Progress below). Remaining, in order:
 
-## Depends on / provides
-
-- **Provides** `requireAuth` / `requireRole` and the admin layout and route guard. Yahya and Abduraheem need these early, so land a minimal version first.
-- **Provides** the media picker and the presigned GET helper. Yahya (leadership, media library) and Abduraheem (events, sponsors, gallery) need them, so ship a basic picker early.
-- **Depends on** Abduraheem's events API (home page "upcoming events") and sponsors API (sponsors strip).
+1. **Media:** presign + validation → upload component → save/delete endpoints → presigned GET helper → media picker → public image/video components → media library page.
+2. **Hero + home page:** hero API + editor + home section; home layout.
+3. **Events → sponsors → gallery:** each model → API → admin editor → public page. Then the home page's upcoming events and sponsors strip.
+4. **Leadership → about, programs, join/contact pages.**
+5. **API security:** CORS, rate limiting, helmet; bucket CORS.
+6. **Launch:** Render deploy, Cloudflare Pages, migrate-on-deploy, DNS, cookies across subdomains, real content.
 
 ## Progress
 
 A handoff log for whichever agent picks up next, on any machine or tool. Update it at the end of each session, then check `git status` / `git log` in case it's out of date.
 
-**Last updated:** 2026-10-26
+**Last updated:** 2026-12-16 (Elmer is now the only engineer)
 
 | Item                                                                                                                                      | Status                                                                           | Written by                         |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------- |
@@ -80,7 +99,7 @@ A handoff log for whichever agent picks up next, on any machine or tool. Update 
 | `requireAuth` (`modules/auth/require-auth.ts`)                                                                                            | Done, merged (PR #11)                                                            | Elmer (hand-written)               |
 | `request.user` typing (`jwt.ts`), `GET /api/auth/me`, admin plugin (`modules/admin/routes.ts`) + tests                                    | Done, merged (PR #11)                                                            | Agent                              |
 | Refresh rotation, logout, change-password, `checkAccount`, `requireRole` + tests                                                          | Done, merged (PR #12)                                                            | Agent                              |
-| Login rate limiting                                                                                                                       | Owned by Abduraheem (his hand-written task)                                      | —                                  |
+| Login rate limiting                                                                                                                       | Not started; Elmer's hand-written task (with CORS)                               | —                                  |
 | Admin `lib/api.ts` (`apiFetch`, 401 → one shared refresh → retry) + tests, `query-client.ts`, login/dashboard page shells                 | Done, merged (PR #13)                                                            | Agent                              |
 | Login form wired to the API (`LoginForm.tsx`, `useLogin.ts`)                                                                              | Done, merged (PR #13); browser-tested                                            | Elmer (hand-written)               |
 | Current-user query (`useCurrentUser.ts`, `query-keys.ts`)                                                                                 | Done, merged (PR #14); browser-tested                                            | Elmer (hand-written)               |
@@ -94,7 +113,7 @@ A handoff log for whichever agent picks up next, on any machine or tool. Update 
 | `SiteSettings` model + migration (singleton, `CHECK (id = 1)` added by hand), `GET /api/settings`, `PUT /api/admin/settings` + tests      | Done, merged (PR #20); migration applied to `dev-elmer`                          | Agent                              |
 | Admin Settings page (`features/settings/`: one form, Contact + Social links, unsaved-changes hint)                                        | Done, merged (PR #20); tested end to end: saved values show in the public footer | Agent                              |
 | Public site shell (`apps/web`: router, header with About ▾ menu + mobile sheet, 3-column footer from settings, Coming soon pages) + tests | Done, merged (PR #21); desktop checked in browser, phone layout not yet          | Agent                              |
-| Media uploads (presign, validation, save, delete, GET helper, upload component, media picker, public image/video components)              | Not started; reassigned from Yahya 2026-10-26                                    | Agent may write (not hand-written) |
+| Media uploads (presign, validation, save, delete, GET helper, upload component, media picker, public image/video components)              | Not started                                                                      | Agent may write (not hand-written) |
 
 **Decisions worth knowing:**
 
@@ -123,12 +142,12 @@ A handoff log for whichever agent picks up next, on any machine or tool. Update 
 - Site settings: one row, id 1, created on first save (`upsert`); `GET` returns all-null until then, so no seeding. `PUT` replaces all six fields; any admin may use it. `UpdateSiteSettingsRequestSchema` trims, turns `''` into null, allows only `https` links, and checks each social link's hostname (`(www.)?instagram.com` etc.). The admin form uses the same schema.
 - Public site: every page is listed once in `PAGES` (`apps/web/src/features/layout/site.ts`); the header, footer and `routes.tsx` all use it, and a test checks every page has a route. Unbuilt pages render `ComingSoonPage`; whoever builds one swaps in their component. The header's Join button and the footer's "Join NSBE" both go to the join link from Settings and hide when it's unset; the Contact page is separate. Brand icons are inline SVG paths from Simple Icons (CC0) in `SocialIcon.tsx`, because lucide-react v1 has no brand icons.
 - `generateTemporaryPassword` lives in `modules/users/temporary-password.ts`, shared by the seed script and user management.
-- `seed:admin` generates a random temporary password, prints it once, and sets `mustChangePassword: true`. It refuses an email that already exists. It isn't part of the `tsup` build yet (production use is a Week 6 deploy question).
+- `seed:admin` generates a random temporary password, prints it once, and sets `mustChangePassword: true`. It refuses an email that already exists. It isn't part of the `tsup` build yet (production use is a launch deploy question).
 
 **Next steps:**
 
-1. Check the public site on a phone width. Tell Yahya and Abduraheem how to add their public pages (`PAGES` in `site.ts`, then `routes.tsx`), and that the media picker is now Elmer's.
+1. Check the public site on a phone width.
 2. Media uploads: presign route + MIME/size validation → upload component → save/delete endpoints → presigned GET helper → media picker → public image/video components. Needs the Filebase env vars in `.env`.
 3. Hero: API, editor (uses the media picker), home section (the hero video play/pause + `usePrefersReducedMotion` is hand-written).
 4. Replace the placeholder mission (`SITE_MISSION` in `apps/web/src/features/layout/site.ts`) once the chapter has one.
-5. Login rate limiting is Abduraheem's hand-written task. Tell him the auth routes are ready for it, and to also cover `/api/auth/change-password` and `/api/auth/refresh`.
+5. Login rate limiting + CORS (hand-written): cover `/api/auth/login`, `/api/auth/change-password` and `/api/auth/refresh`.
