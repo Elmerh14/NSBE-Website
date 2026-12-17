@@ -54,7 +54,7 @@ packages/
   ui/           shadcn/ui components + theme tokens (globals.css), shared by web + admin
 docs/
   architecture.md
-  engineers/    one brief per engineer (elmer.md, yahya.md, abduraheem.md)
+  engineers/    elmer.md: the engineer's brief, hand-written tasks and progress log
 AGENTS.md       rules for every coding agent (Codex reads it directly)
 CLAUDE.md       imports AGENTS.md for Claude Code
 .env.example    every env var the apps need, no secrets
@@ -168,14 +168,14 @@ Rules:
 
 ## Environments & secrets
 
-There is **no local infrastructure** (no Docker). Elmer provisions the hosted services and shares connection strings privately, never in git.
+There is **no local infrastructure** (no Docker). Elmer provisions the hosted services and keeps connection strings out of git.
 
 - **Neon**
   - `main` branch = production.
-  - One branch per engineer: `dev-elmer`, `dev-yahya`, `dev-abduraheem`.
-  - Each engineer runs `prisma migrate dev` only against their own branch. Prisma can reset a database it thinks has drifted, which would wipe a shared one.
+  - `dev-elmer` = development.
+  - `prisma migrate dev` runs only against `dev-elmer`. Prisma can reset a database it thinks has drifted, which would wipe production.
   - Production only changes through `prisma migrate deploy` during a release.
-- **Filebase**: **one private bucket**, shared by development and production, because the free plan only allows one. Everyone uses the same endpoint, access key and secret key.
+- **Filebase**: **one private bucket**, shared by development and production, because the free plan only allows one. Dev and prod use the same endpoint, access key and secret key.
 - **Setup**: copy `.env.example` to `.env` and paste in your values. `.env` is gitignored.
 
 | Variable                                    | Used by    | Purpose                             |
@@ -215,49 +215,33 @@ The tools below enforce one style, whoever or whatever writes the code.
 - **`.editorconfig`**: indentation and line endings.
 - **Husky + lint-staged**: a pre-commit hook formats and lints staged files.
 - **GitHub Actions CI** on every PR runs `format:check`, `lint`, `typecheck` and `test`.
-- **Branch protection on `main`**: CI must pass and another engineer must approve. No direct pushes.
+- **Branch protection on `main`**: CI must pass. No direct pushes.
 
 The conventions agents must follow are in [`AGENTS.md`](../AGENTS.md).
 
-## Team & work split
+## Ownership
 
-Each engineer owns whole features end to end: Prisma model → API routes → admin UI → public page → their piece of infra.
+Elmer is the only engineer and owns every feature end to end: Prisma model → API routes → admin UI → public page → infra.
 
-|          | Elmer                                                                 | Yahya                                            | Abduraheem                                                |
-| -------- | --------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- |
-| Features | Auth, user management, hero + home page, site settings, media uploads | Media library, leadership, about page            | Events, sponsors, gallery, join/contact page              |
-| DB       | `User`, `RefreshToken`, `Hero`, `SiteSettings`                        | `Media`, `LeadershipMember`                      | `Event`, `Sponsor`, `GalleryItem`                         |
-| Security | Password hashing, JWT + refresh, role guards, upload validation       | Bucket CORS, bucket access                       | CORS, rate limiting, security headers (`@fastify/helmet`) |
-| Infra    | API deploy on Render, CI pipeline                                     | Storage bucket, Cloudflare Pages for web + admin | Neon branches + migration-on-deploy, domain/DNS           |
+- **Features:** auth, user management, site settings, media uploads + library, hero + home page, events, sponsors, gallery, leadership, about, join/contact, programs.
+- **DB:** `User`, `RefreshToken`, `SiteSettings`, `Media`, `Hero`, `Event`, `Sponsor`, `GalleryItem`, `LeadershipMember`.
+- **Security:** password hashing, JWT + refresh, role guards, upload validation, bucket CORS and access, API CORS, rate limiting, security headers (`@fastify/helmet`).
+- **Infra:** Neon + migration-on-deploy, Filebase bucket, API deploy on Render, Cloudflare Pages for web + admin, domain/DNS, CI pipeline.
 
-Elmer is project lead and provisions accounts and credentials.
+### Hand-written work
 
-### Hand-written work (~10%)
+Most of the work is AI-assisted. A set of tasks is written **by hand**, chosen so Elmer writes a piece of every layer. Coding agents must not write these; they explain, hint and review instead (see `AGENTS.md`). The list is in [`docs/engineers/elmer.md`](engineers/elmer.md).
 
-About 90% of the work is AI-assisted. About 10% is written **by hand**, chosen so everyone writes one piece of every layer. Coding agents must not write these; they explain, hint and review instead (see `AGENTS.md`).
-
-| Layer    | Elmer                               | Yahya                                          | Abduraheem                                       |
-| -------- | ----------------------------------- | ---------------------------------------------- | ------------------------------------------------ |
-| DB       | `User` model + first migration      | `Media` model + relation to `LeadershipMember` | `Event` model + migration                        |
-| API      | `POST /api/auth/login`              | —                                              | events CRUD routes with zod validation           |
-| Security | argon2 hashing + `requireAuth` hook | —                                              | `@fastify/rate-limit` on login + CORS config     |
-| Frontend | admin login form + auth state       | —                                              | public Events page with data fetching            |
-| Infra    | GitHub Actions CI workflow          | Cloudflare Pages deploy config                 | Neon branch setup + `prisma migrate deploy` step |
-
-Media uploads moved from Yahya to Elmer on 2026-10-26 (the hero was blocked on them). Yahya's presign route, type/size checks and upload component stopped being hand-written then.
-
-Every PR lists its hand-written files in the PR template. A different engineer reviews them, and the author should be able to explain them line by line.
-
-Per-engineer details: [`docs/engineers/`](engineers/).
+Every PR lists its hand-written files in the PR template, and the author should be able to explain them line by line.
 
 ## Milestones
 
-| When      | Work                                                                                                                                                                                         |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Week 1    | **Foundation, together:** monorepo scaffold, lint/format/CI tooling, `.env.example`, Prisma schema v1, `packages/shared` conventions. Elmer provisions Neon branches and the storage bucket. |
-| Weeks 2–3 | **Core:** Elmer does auth + users; Yahya does leadership; Abduraheem does events. Each end to end.                                                                                           |
-| Weeks 4–5 | **Content:** Elmer does settings, media uploads + hero/home; Yahya does the media library + about; Abduraheem does sponsors, gallery and contact.                                            |
-| Week 6    | **Launch:** production Neon/Filebase/Render/Pages setup, domain and cookies verified, real content entered, polish.                                                                          |
+| When      | Work                                                                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Week 1    | **Foundation:** monorepo scaffold, lint/format/CI tooling, `.env.example`, Prisma schema v1, `packages/shared` conventions, Neon branches and the storage bucket. |
+| Weeks 2–3 | **Core:** auth + users, end to end.                                                                                                                               |
+| Weeks 4–5 | **Content:** settings, media uploads + library, hero/home, events, sponsors, gallery, leadership, about, contact.                                                 |
+| Week 6    | **Launch:** production Neon/Filebase/Render/Pages setup, domain and cookies verified, real content entered, polish.                                               |
 
 ## Open decisions
 

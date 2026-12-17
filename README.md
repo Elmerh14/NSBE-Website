@@ -1,6 +1,6 @@
 # NSBE Website
 
-Public site, admin panel and API for the NSBE chapter. See [`docs/architecture.md`](docs/architecture.md) for the design and [`docs/engineers/`](docs/engineers/) for who owns what.
+Public site, admin panel and API for the NSBE chapter. See [`docs/architecture.md`](docs/architecture.md) for the design and [`docs/engineers/elmer.md`](docs/engineers/elmer.md) for the task list and progress.
 
 ## Getting started
 

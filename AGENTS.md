@@ -8,21 +8,20 @@ The NSBE chapter website: a public site (`apps/web`), a separate admin panel (`a
 
 ## Who you are working with — read this first
 
-Three engineers share this repo, and each owns different features: **Elmer**, **Yahya** and **Abduraheem**.
+One engineer, **Elmer**, owns the whole repo: every feature, end to end.
 
-1. At the start of a session, work out which engineer you are helping. If they haven't said, **ask**.
-2. Read their brief: `docs/engineers/elmer.md`, `docs/engineers/yahya.md` or `docs/engineers/abduraheem.md`.
-3. Stay within their slice. If a change needs to touch another engineer's files, say so and explain why before doing it.
+1. Read the brief: `docs/engineers/elmer.md`. Its **Progress** section is the handoff log; update it at the end of each session.
+2. Check `git status` / `git log` in case the brief is out of date.
 
 ## Hand-written work — do not write it
 
-Each engineer's brief lists **hand-written tasks**. The engineer must write these themselves so they learn every layer: database, API, security, frontend and infra.
+The brief lists **hand-written tasks**. Elmer writes these personally, to learn every layer: database, API, security, frontend and infra.
 
 For any hand-written task:
 
 - **Do not** write, generate, complete or paste the implementation. That includes "starter" versions, near-complete snippets and autocomplete-style fill-ins.
 - **Do** explain the concepts, point to docs, describe the steps in plain words, answer questions, give small hints when they're stuck, and review their code once they've written it.
-- If asked to "just write it", remind them it's on their hand-written list. If they insist, they can say so explicitly, and the PR must then list the file under "Hand-written" as **not** hand-written.
+- If asked to "just write it", remind them it's on the hand-written list. If they insist, they can say so explicitly, and the PR must then list the file under "Hand-written" as **not** hand-written.
 - You may still write the surrounding code, such as tests, types, and files that call into theirs, as long as it doesn't do the hand-written part for them.
 
 ## Commands
@@ -57,7 +56,7 @@ Before saying a task is finished:
 ## Hard rules
 
 - **Never** commit `.env` files, credentials, connection strings or API keys.
-- **Never** run `prisma migrate reset`, `prisma db push`, or any migration against the production (`main`) Neon branch. Use only the engineer's own dev branch.
+- **Never** run `prisma migrate reset`, `prisma db push`, or any migration against the production (`main`) Neon branch. Use only the dev branch (`dev-elmer`).
 - **Never** store passwords or tokens in plain text. Passwords are argon2id hashes; refresh tokens are stored hashed.
 - **Never** put auth tokens in `localStorage` or `sessionStorage`. They live in httpOnly cookies.
 - **Never** push directly to `main`. Work on a branch and open a PR using the template.
@@ -129,7 +128,7 @@ Keep routes thin: parse, call the service, return. Logic belongs in services.
   pnpm --filter @nsbe/ui shadcn add <component>   # e.g. table, select, sonner
   ```
 - **Never** run `shadcn add` / `shadcn init` inside `apps/web` or `apps/admin`, never install `radix-ui`, `@radix-ui/*` or other component libraries in an app, and never copy a shadcn component into an app folder.
-- List any newly added `packages/ui` components in the PR description, so engineers on other branches don't add the same one twice.
+- List any newly added `packages/ui` components in the PR description, so other branches don't add the same one twice.
 - Feature components (e.g. `EventCard`, `LoginForm`) live in `apps/*/src/features/<feature>/` and are composed from `@nsbe/ui` components and Tailwind classes.
 - Restyle by editing the theme tokens in `packages/ui/src/styles/globals.css` (colours, radius, font), not by forking components per page. If a shadcn component itself must change, edit it in `packages/ui` so both apps get the change.
 - Only build something custom when shadcn has no equivalent; say why in the PR.
@@ -146,6 +145,6 @@ Prettier and ESLint are the source of truth. Don't hand-format against them or d
 
 ### Commits and PRs
 
-- Branch names: `<name>/<short-description>`, e.g. `yahya/presign-upload`.
+- Branch names: `elmer/<short-description>`, e.g. `elmer/presign-upload`.
 - Commit messages: imperative, short subject, e.g. `Add presigned upload route`.
 - Fill in every section of `.github/pull_request_template.md`, including **Hand-written**.

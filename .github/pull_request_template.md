@@ -2,15 +2,15 @@
 
 <!-- What does this PR do, and why? -->
 
-## Owner / slice
+## Feature
 
-<!-- Elmer / Yahya / Abduraheem — and which feature (e.g. "Yahya — media uploads") -->
+<!-- Which feature (e.g. "media uploads") -->
 
 ## Hand-written
 
 <!--
 List files (or functions) in this PR written BY HAND as part of your hand-written tasks
-(see docs/engineers/<name>.md). Write "None" if this PR has none.
+(see docs/engineers/elmer.md). Write "None" if this PR has none.
 If a hand-written task was done with AI help instead, say so here.
 -->
 
@@ -30,4 +30,4 @@ If a hand-written task was done with AI help instead, say so here.
 - [ ] New env vars added to `.env.example` and `docs/architecture.md`
 - [ ] No secrets, `.env` files or connection strings committed
 - [ ] Admin routes are behind `requireAuth` (and `requireRole('SUPER_ADMIN')` where needed)
-- [ ] Reviewer is a different engineer, who has read the hand-written section
+- [ ] Hand-written files reviewed (by an agent or yourself) and can be explained line by line
