@@ -12,6 +12,28 @@ import { z } from 'zod';
 export const MediaTypeSchema = z.enum(['IMAGE', 'VIDEO']);
 export type MediaType = z.infer<typeof MediaTypeSchema>;
 
+const MIB = 1024 * 1024;
+
+/**
+ * The only file types the admin may upload, with each one's media type, file extension and
+ * size limit. The API checks these before it signs an upload URL; the admin app can use them
+ * to reject a file before asking.
+ */
+export const MEDIA_RULES = {
+  'image/jpeg': { type: 'IMAGE', extension: 'jpg', maxBytes: 10 * MIB },
+  'image/png': { type: 'IMAGE', extension: 'png', maxBytes: 10 * MIB },
+  'image/webp': { type: 'IMAGE', extension: 'webp', maxBytes: 10 * MIB },
+  'video/mp4': { type: 'VIDEO', extension: 'mp4', maxBytes: 100 * MIB },
+} as const satisfies Record<string, { type: MediaType; extension: string; maxBytes: number }>;
+
+export type AllowedMediaMime = keyof typeof MEDIA_RULES;
+
+export const ALLOWED_MEDIA_MIMES = Object.keys(MEDIA_RULES) as AllowedMediaMime[];
+
+export function isAllowedMediaMime(mime: string): mime is AllowedMediaMime {
+  return Object.hasOwn(MEDIA_RULES, mime);
+}
+
 /** One stored file in Filebase, tracked in the database. */
 export const MediaSchema = z.object({
   id: z.number().int(),

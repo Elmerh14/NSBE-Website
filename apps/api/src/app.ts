@@ -12,6 +12,7 @@ import {
 import type { Config } from './config';
 import { AppError } from './lib/errors';
 import { createPrismaClient } from './lib/prisma';
+import { createS3Storage } from './lib/s3';
 import { adminRoutes } from './modules/admin/routes';
 import { ACCESS_TOKEN_COOKIE } from './modules/auth/cookies';
 import { toCurrentUser } from './modules/auth/jwt';
@@ -45,6 +46,13 @@ export async function buildApp(config: Config) {
   const prisma = createPrismaClient(config.DATABASE_URL);
   app.decorate('prisma', prisma);
   app.addHook('onClose', () => prisma.$disconnect());
+
+  // Filebase storage. Services take `app.s3` (client + bucket name).
+  const s3 = createS3Storage(config);
+  app.decorate('s3', s3);
+  app.addHook('onClose', () => {
+    s3.client.destroy();
+  });
 
   await app.register(cookie);
   // request.jwtVerify() reads the access token from this cookie and sets request.user to { id, role }.
