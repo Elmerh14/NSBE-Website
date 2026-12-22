@@ -11,6 +11,12 @@ const ConfigSchema = z.object({
     error: 'DATABASE_URL must be a postgres:// URL',
   }),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  // Filebase's S3-compatible API. One private bucket; the keys never leave the API.
+  S3_ENDPOINT: z.url({ protocol: /^https?$/, error: 'S3_ENDPOINT must be an http(s) URL' }),
+  S3_REGION: z.string().min(1).default('auto'),
+  S3_BUCKET: z.string().min(1, 'S3_BUCKET is required'),
+  S3_ACCESS_KEY_ID: z.string().min(1, 'S3_ACCESS_KEY_ID is required'),
+  S3_SECRET_ACCESS_KEY: z.string().min(1, 'S3_SECRET_ACCESS_KEY is required'),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
