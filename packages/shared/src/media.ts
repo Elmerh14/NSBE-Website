@@ -64,16 +64,22 @@ export const UploadUrlResponseSchema = z.object({
 });
 export type UploadUrlResponse = z.infer<typeof UploadUrlResponseSchema>;
 
-/** Body for POST /api/admin/media (save metadata after a successful upload). */
-export const CreateMediaRequestSchema = z.object({
+/**
+ * Body for POST /api/admin/media (save the record after a successful upload).
+ * No type or mime: the API reads those from the stored file, not from the browser.
+ * Width and height come from the browser, which reads them while uploading.
+ */
+export const CreateMediaRequestSchema = z.strictObject({
   s3Key: z.string().min(1),
-  type: MediaTypeSchema,
-  mime: z.string().min(1),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
-  alt: z.string().max(500).optional(),
+  alt: z.string().trim().max(500).optional(),
 });
 export type CreateMediaRequest = z.infer<typeof CreateMediaRequestSchema>;
+
+/** Response from POST /api/admin/media */
+export const MediaResponseSchema = z.object({ media: MediaSchema });
+export type MediaResponse = z.infer<typeof MediaResponseSchema>;
 
 /** Query for GET /api/admin/media */
 export const MediaListQuerySchema = z.object({

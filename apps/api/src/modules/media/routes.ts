@@ -1,10 +1,16 @@
-import { UploadUrlRequestSchema, UploadUrlResponseSchema } from '@nsbe/shared';
+import {
+  CreateMediaRequestSchema,
+  MediaIdParamsSchema,
+  MediaResponseSchema,
+  UploadUrlRequestSchema,
+  UploadUrlResponseSchema,
+} from '@nsbe/shared';
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 
-import { createUploadUrl } from './service';
+import { createUploadUrl, deleteMedia, saveMedia } from './service';
 
 // Registered through ADMIN_PLUGINS, so requireAuth + checkAccount already ran.
-// Any admin may upload media, not just super admins.
+// Any admin may upload and delete media, not just super admins.
 export const mediaAdminRoutes: FastifyPluginCallbackZod = (app, _opts, done) => {
   // Step 1 of an upload: the browser then PUTs the file straight to Filebase with this URL.
   app.post(
@@ -16,6 +22,30 @@ export const mediaAdminRoutes: FastifyPluginCallbackZod = (app, _opts, done) => 
       },
     },
     (request) => createUploadUrl(app.s3, request.body),
+  );
+
+  // Step 3: once the PUT succeeded, record the file so pages can use it.
+  app.post(
+    '/api/admin/media',
+    {
+      schema: {
+        body: CreateMediaRequestSchema,
+        response: { 201: MediaResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      const media = await saveMedia(app.prisma, app.s3, request.user.id, request.body);
+      return reply.status(201).send({ media });
+    },
+  );
+
+  app.delete(
+    '/api/admin/media/:id',
+    { schema: { params: MediaIdParamsSchema } },
+    async (request, reply) => {
+      await deleteMedia(app.prisma, app.s3, request.params.id, request.log);
+      return reply.status(204).send();
+    },
   );
   done();
 };
