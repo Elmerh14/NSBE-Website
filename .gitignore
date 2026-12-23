@@ -21,3 +21,6 @@ apps/api/src/generated/
 
 ### OS ###
 .DS_Store
+
+# Local test photo for media uploads (too large to commit)
+docs/shoesHero.jpg
