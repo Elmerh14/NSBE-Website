@@ -1,8 +1,10 @@
-import { ApiErrorSchema, UploadUrlResponseSchema } from '@nsbe/shared';
+import { DeleteObjectCommand, HeadObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
+import { ApiErrorSchema, MediaResponseSchema, UploadUrlResponseSchema } from '@nsbe/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../app';
-import type { User } from '../../generated/prisma/client';
+import type { Media, User } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import { TEST_CONFIG } from '../../test-config';
 import { installFakeDb } from '../../test-fake-db';
 import { ACCESS_TOKEN_COOKIE } from '../auth/cookies';
@@ -151,5 +153,325 @@ describe('POST /api/admin/media/upload-url', () => {
 
     expect(res.statusCode).toBe(400);
     expect(errorCode(res)).toBe('VALIDATION_ERROR');
+  });
+});
+
+// In-memory stand-ins for the media table and the bucket, for the save and delete routes.
+type FakeStorage = {
+  rows: (Media & { uses: number })[];
+  // Files in the bucket, by key.
+  files: Map<string, { ContentType: string; ContentLength: number }>;
+  deletedKeys: string[];
+  failFileDelete: boolean;
+  failCreateAsDuplicate: boolean;
+};
+
+function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStorage {
+  const store: FakeStorage = {
+    rows: [],
+    files: new Map(),
+    deletedKeys: [],
+    failFileDelete: false,
+    failCreateAsDuplicate: false,
+  };
+  let nextId = 1;
+
+  vi.spyOn(app.prisma.media, 'findUnique').mockImplementation((({
+    where,
+    select,
+  }: {
+    where: { id?: number; s3Key?: string };
+    select?: { _count?: unknown };
+  }) => {
+    const row = store.rows.find((r) =>
+      where.id === undefined ? r.s3Key === where.s3Key : r.id === where.id,
+    );
+    if (!row) return Promise.resolve(null);
+    return Promise.resolve(
+      select?._count ? { ...row, _count: { leadershipMembers: row.uses } } : { ...row },
+    );
+  }) as never);
+
+  vi.spyOn(app.prisma.media, 'create').mockImplementation((({
+    data,
+  }: {
+    data: Omit<Media, 'id' | 'createdAt' | 'updatedAt'>;
+  }) => {
+    if (store.failCreateAsDuplicate) {
+      return Promise.reject(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+    }
+    const now = new Date('2026-12-21T12:00:00Z');
+    const media: Media = { id: nextId++, createdAt: now, updatedAt: now, ...data };
+    store.rows.push({ ...media, uses: 0 });
+    return Promise.resolve(media);
+  }) as never);
+
+  vi.spyOn(app.prisma.media, 'delete').mockImplementation((({
+    where,
+  }: {
+    where: { id: number };
+  }) => {
+    store.rows = store.rows.filter((r) => r.id !== where.id);
+    return Promise.resolve({});
+  }) as never);
+
+  vi.spyOn(app.s3.client, 'send').mockImplementation(((command: unknown) => {
+    if (command instanceof HeadObjectCommand) {
+      const file = store.files.get(command.input.Key ?? '');
+      if (!file) {
+        return Promise.reject(
+          new S3ServiceException({
+            name: 'NotFound',
+            $fault: 'client',
+            $metadata: { httpStatusCode: 404 },
+          }),
+        );
+      }
+      return Promise.resolve({ ...file });
+    }
+    if (command instanceof DeleteObjectCommand) {
+      if (store.failFileDelete) return Promise.reject(new Error('Filebase is down'));
+      store.deletedKeys.push(command.input.Key ?? '');
+      return Promise.resolve({});
+    }
+    return Promise.reject(new Error('Unexpected S3 command'));
+  }) as never);
+
+  return store;
+}
+
+const KEY = 'media/0b7c6f0e-8d0a-4c49-9a52-3f1b7d2e9c11.jpg';
+
+describe('saving and deleting media', () => {
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  let store: FakeStorage;
+
+  beforeEach(async () => {
+    app = await buildApp(TEST_CONFIG);
+    await app.ready();
+    installFakeDb(app.prisma, [OFFICER]);
+    store = installFakeStorage(app);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await app.close();
+  });
+
+  function auth(user: User | null): Record<string, string> {
+    return user
+      ? { [ACCESS_TOKEN_COOKIE]: app.jwt.sign({ sub: String(user.id), role: user.role }) }
+      : {};
+  }
+
+  function save(payload: object, user: User | null = OFFICER) {
+    return app.inject({ method: 'POST', url: '/api/admin/media', payload, cookies: auth(user) });
+  }
+
+  function remove(id: number | string, user: User | null = OFFICER) {
+    return app.inject({
+      method: 'DELETE',
+      url: `/api/admin/media/${String(id)}`,
+      cookies: auth(user),
+    });
+  }
+
+  function errorCode(res: { json: () => unknown }) {
+    return ApiErrorSchema.parse(res.json()).error.code;
+  }
+
+  function addRow(overrides: Partial<Media & { uses: number }> = {}) {
+    const now = new Date('2026-12-01T00:00:00Z');
+    const row = {
+      id: 7,
+      s3Key: KEY,
+      type: 'IMAGE' as const,
+      mime: 'image/jpeg',
+      width: null,
+      height: null,
+      alt: null,
+      uploadedById: OFFICER.id,
+      createdAt: now,
+      updatedAt: now,
+      uses: 0,
+      ...overrides,
+    };
+    store.rows.push(row);
+    return row;
+  }
+
+  describe('POST /api/admin/media', () => {
+    it('rejects a caller who is not logged in', async () => {
+      const res = await save({ s3Key: KEY }, null);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('saves an uploaded file, taking its type from Filebase, not the browser', async () => {
+      store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
+
+      const res = await save({ s3Key: KEY, width: 800, height: 600, alt: '  Spring gala  ' });
+
+      expect(res.statusCode).toBe(201);
+      const { media } = MediaResponseSchema.parse(res.json());
+      expect(media).toMatchObject({
+        s3Key: KEY,
+        type: 'IMAGE',
+        mime: 'image/jpeg',
+        width: 800,
+        height: 600,
+        alt: 'Spring gala',
+        uploadedById: OFFICER.id,
+        createdAt: '2026-12-21T12:00:00.000Z',
+      });
+      expect(store.rows).toHaveLength(1);
+    });
+
+    it('records a video as VIDEO', async () => {
+      const key = 'media/0b7c6f0e-8d0a-4c49-9a52-3f1b7d2e9c11.mp4';
+      store.files.set(key, { ContentType: 'video/mp4', ContentLength: 5_000_000 });
+
+      const res = await save({ s3Key: key });
+
+      expect(MediaResponseSchema.parse(res.json()).media.type).toBe('VIDEO');
+    });
+
+    it('stores missing or blank alt text, width and height as null', async () => {
+      store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
+
+      const res = await save({ s3Key: KEY, alt: '   ' });
+
+      expect(MediaResponseSchema.parse(res.json()).media).toMatchObject({
+        alt: null,
+        width: null,
+        height: null,
+      });
+    });
+
+    it('refuses a key the upload route did not make', async () => {
+      for (const s3Key of ['hero.jpg', 'media/../secrets.jpg', `${KEY}.exe`, 'media/abc.gif']) {
+        const res = await save({ s3Key });
+
+        expect(res.statusCode).toBe(400);
+        expect(errorCode(res)).toBe('INVALID_MEDIA_KEY');
+      }
+      expect(store.rows).toHaveLength(0);
+    });
+
+    it('refuses a key with nothing uploaded to it', async () => {
+      const res = await save({ s3Key: KEY });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('UPLOAD_NOT_FOUND');
+      expect(store.rows).toHaveLength(0);
+    });
+
+    it('refuses a stored file that is not an allowed type', async () => {
+      store.files.set(KEY, { ContentType: 'text/html', ContentLength: 100 });
+
+      const res = await save({ s3Key: KEY });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('UNSUPPORTED_MEDIA_TYPE');
+    });
+
+    it('refuses a stored file over its size limit', async () => {
+      store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 10 * MIB + 1 });
+
+      const res = await save({ s3Key: KEY });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('UNSUPPORTED_MEDIA_TYPE');
+    });
+
+    it('refuses to save the same upload twice', async () => {
+      store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
+      addRow();
+
+      const res = await save({ s3Key: KEY });
+
+      expect(res.statusCode).toBe(409);
+      expect(errorCode(res)).toBe('MEDIA_ALREADY_SAVED');
+    });
+
+    it('turns a duplicate caught by the database into the same 409', async () => {
+      store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
+      store.failCreateAsDuplicate = true;
+
+      const res = await save({ s3Key: KEY });
+
+      expect(res.statusCode).toBe(409);
+      expect(errorCode(res)).toBe('MEDIA_ALREADY_SAVED');
+    });
+
+    it('rejects a body that sends the type itself', async () => {
+      const res = await save({ s3Key: KEY, type: 'IMAGE', mime: 'image/jpeg' });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('DELETE /api/admin/media/:id', () => {
+    it('rejects a caller who is not logged in', async () => {
+      addRow();
+
+      const res = await remove(7, null);
+
+      expect(res.statusCode).toBe(401);
+      expect(store.rows).toHaveLength(1);
+    });
+
+    it('deletes the record and the file', async () => {
+      addRow();
+
+      const res = await remove(7);
+
+      expect(res.statusCode).toBe(204);
+      expect(res.body).toBe('');
+      expect(store.rows).toHaveLength(0);
+      expect(store.deletedKeys).toEqual([KEY]);
+    });
+
+    it('returns 404 for media that does not exist', async () => {
+      const res = await remove(99);
+
+      expect(res.statusCode).toBe(404);
+      expect(errorCode(res)).toBe('MEDIA_NOT_FOUND');
+    });
+
+    it('refuses to delete a file that a page still uses', async () => {
+      addRow({ uses: 2 });
+
+      const res = await remove(7);
+
+      expect(res.statusCode).toBe(409);
+      expect(errorCode(res)).toBe('MEDIA_IN_USE');
+      expect(ApiErrorSchema.parse(res.json()).error.message).toContain('2 places');
+      expect(store.rows).toHaveLength(1);
+      expect(store.deletedKeys).toEqual([]);
+    });
+
+    it('still succeeds if the record is gone but Filebase fails to delete the file', async () => {
+      addRow();
+      store.failFileDelete = true;
+
+      const res = await remove(7);
+
+      expect(res.statusCode).toBe(204);
+      expect(store.rows).toHaveLength(0);
+    });
+
+    it('rejects an id that is not a number', async () => {
+      const res = await remove('abc');
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('VALIDATION_ERROR');
+    });
   });
 });
