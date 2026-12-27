@@ -39,6 +39,7 @@ pnpm test                                   # Vitest
 pnpm --filter api prisma migrate dev --name <name>   # create + apply a migration to YOUR Neon branch
 pnpm --filter api prisma generate           # regenerate the Prisma client
 pnpm --filter api seed:admin                # create the first SUPER_ADMIN (Elmer adds this script)
+pnpm --filter api bucket:cors               # REPLACE the storage bucket's CORS rules (shared by dev + prod)
 pnpm build                                  # production build of every app
 ```
 

@@ -1,5 +1,10 @@
 import { DeleteObjectCommand, HeadObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
-import { ApiErrorSchema, MediaResponseSchema, UploadUrlResponseSchema } from '@nsbe/shared';
+import {
+  ApiErrorSchema,
+  MediaListResponseSchema,
+  MediaResponseSchema,
+  UploadUrlResponseSchema,
+} from '@nsbe/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildApp } from '../../app';
@@ -8,6 +13,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { TEST_CONFIG } from '../../test-config';
 import { installFakeDb } from '../../test-fake-db';
 import { ACCESS_TOKEN_COOKIE } from '../auth/cookies';
+import { MEDIA_URL_EXPIRES_IN_SECONDS } from './media-url';
 import { UPLOAD_URL_EXPIRES_IN_SECONDS } from './service';
 
 const OFFICER: User = {
@@ -211,6 +217,30 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
     return Promise.resolve(media);
   }) as never);
 
+  vi.spyOn(app.prisma.media, 'findMany').mockImplementation((({
+    where,
+    skip,
+    take,
+  }: {
+    where: { type?: string };
+    skip: number;
+    take: number;
+  }) => {
+    const rows = store.rows
+      .filter((r) => !where.type || r.type === where.type)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id);
+    return Promise.resolve(rows.slice(skip, skip + take));
+  }) as never);
+
+  vi.spyOn(app.prisma.media, 'count').mockImplementation((({
+    where,
+  }: {
+    where: { type?: string };
+  }) =>
+    Promise.resolve(
+      store.rows.filter((r) => !where.type || r.type === where.type).length,
+    )) as never);
+
   vi.spyOn(app.prisma.media, 'delete').mockImplementation((({
     where,
   }: {
@@ -330,6 +360,13 @@ describe('saving and deleting media', () => {
         createdAt: '2026-12-21T12:00:00.000Z',
       });
       expect(store.rows).toHaveLength(1);
+
+      const url = new URL(media.url);
+      expect(url.origin).toBe(TEST_CONFIG.S3_ENDPOINT);
+      expect(url.pathname).toBe(`/${TEST_CONFIG.S3_BUCKET}/${KEY}`);
+      expect(url.searchParams.get('x-id')).toBe('GetObject');
+      expect(url.searchParams.get('X-Amz-Expires')).toBe(String(MEDIA_URL_EXPIRES_IN_SECONDS));
+      expect(res.body).not.toContain(TEST_CONFIG.S3_SECRET_ACCESS_KEY);
     });
 
     it('records a video as VIDEO', async () => {
@@ -341,10 +378,21 @@ describe('saving and deleting media', () => {
       expect(MediaResponseSchema.parse(res.json()).media.type).toBe('VIDEO');
     });
 
-    it('stores missing or blank alt text, width and height as null', async () => {
+    it.each([undefined, '   '])('refuses an image without alt text (%j)', async (alt) => {
       store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
 
-      const res = await save({ s3Key: KEY, alt: '   ' });
+      const res = await save({ s3Key: KEY, alt });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('ALT_TEXT_REQUIRED');
+      expect(store.rows).toHaveLength(0);
+    });
+
+    it('stores blank alt text on a video, and missing width and height, as null', async () => {
+      const key = KEY.replace('.jpg', '.mp4');
+      store.files.set(key, { ContentType: 'video/mp4', ContentLength: 1234 });
+
+      const res = await save({ s3Key: key, alt: '   ' });
 
       expect(MediaResponseSchema.parse(res.json()).media).toMatchObject({
         alt: null,
@@ -403,7 +451,7 @@ describe('saving and deleting media', () => {
       store.files.set(KEY, { ContentType: 'image/jpeg', ContentLength: 1234 });
       store.failCreateAsDuplicate = true;
 
-      const res = await save({ s3Key: KEY });
+      const res = await save({ s3Key: KEY, alt: 'Team photo' });
 
       expect(res.statusCode).toBe(409);
       expect(errorCode(res)).toBe('MEDIA_ALREADY_SAVED');
@@ -411,6 +459,65 @@ describe('saving and deleting media', () => {
 
     it('rejects a body that sends the type itself', async () => {
       const res = await save({ s3Key: KEY, type: 'IMAGE', mime: 'image/jpeg' });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('VALIDATION_ERROR');
+    });
+  });
+
+  describe('GET /api/admin/media', () => {
+    function list(query = '', user: User | null = OFFICER) {
+      return app.inject({ method: 'GET', url: `/api/admin/media${query}`, cookies: auth(user) });
+    }
+
+    function addThree() {
+      addRow({ id: 1, s3Key: 'media/one.jpg' });
+      addRow({ id: 2, s3Key: 'media/two.mp4', type: 'VIDEO', mime: 'video/mp4' });
+      addRow({ id: 3, s3Key: 'media/three.jpg' });
+    }
+
+    it('rejects a caller who is not logged in', async () => {
+      const res = await list('', null);
+
+      expect(res.statusCode).toBe(401);
+    });
+
+    it('lists media newest first, each with its own signed link', async () => {
+      addThree();
+
+      const res = await list();
+
+      expect(res.statusCode).toBe(200);
+      const body = MediaListResponseSchema.parse(res.json());
+      expect(body).toMatchObject({ page: 1, pageSize: 20, total: 3 });
+      expect(body.items.map((item) => item.id)).toEqual([3, 2, 1]);
+      for (const item of body.items) {
+        const url = new URL(item.url);
+        expect(url.pathname).toBe(`/${TEST_CONFIG.S3_BUCKET}/${item.s3Key}`);
+        expect(url.searchParams.has('X-Amz-Signature')).toBe(true);
+      }
+    });
+
+    it('returns one page at a time, with the full total', async () => {
+      addThree();
+
+      const body = MediaListResponseSchema.parse((await list('?page=2&pageSize=2')).json());
+
+      expect(body.items.map((item) => item.id)).toEqual([1]);
+      expect(body.total).toBe(3);
+    });
+
+    it('filters by type', async () => {
+      addThree();
+
+      const body = MediaListResponseSchema.parse((await list('?type=VIDEO')).json());
+
+      expect(body.items.map((item) => item.id)).toEqual([2]);
+      expect(body.total).toBe(1);
+    });
+
+    it.each(['?page=0', '?pageSize=101', '?type=AUDIO'])('rejects a bad query (%s)', async (q) => {
+      const res = await list(q);
 
       expect(res.statusCode).toBe(400);
       expect(errorCode(res)).toBe('VALIDATION_ERROR');

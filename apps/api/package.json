@@ -8,6 +8,7 @@
     "build": "tsup",
     "start": "node dist/server.js",
     "seed:admin": "tsx --env-file-if-exists=../../.env src/scripts/seed-admin.ts",
+    "bucket:cors": "tsx --env-file-if-exists=../../.env src/scripts/set-bucket-cors.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "prisma": "prisma",

@@ -5,6 +5,7 @@ import { LoginPage } from './features/auth/LoginPage';
 import { RequireAuth } from './features/auth/RequireAuth';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { AdminLayout } from './features/layout/AdminLayout';
+import { MediaPickerDemoPage } from './features/media/MediaPickerDemoPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { UsersPage } from './features/users/UsersPage';
 
@@ -20,6 +21,10 @@ export const router = createBrowserRouter([
           { path: '/', Component: DashboardPage },
           { path: '/settings', Component: SettingsPage },
           { path: '/users', Component: UsersPage },
+          // Temporary, local dev only: somewhere to try the picker until the hero editor uses it.
+          ...(import.meta.env.DEV
+            ? [{ path: '/dev/media-picker', Component: MediaPickerDemoPage }]
+            : []),
         ],
       },
     ],

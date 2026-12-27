@@ -1,13 +1,15 @@
 import {
   CreateMediaRequestSchema,
   MediaIdParamsSchema,
+  MediaListQuerySchema,
+  MediaListResponseSchema,
   MediaResponseSchema,
   UploadUrlRequestSchema,
   UploadUrlResponseSchema,
 } from '@nsbe/shared';
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 
-import { createUploadUrl, deleteMedia, saveMedia } from './service';
+import { createUploadUrl, deleteMedia, listMedia, saveMedia } from './service';
 
 // Registered through ADMIN_PLUGINS, so requireAuth + checkAccount already ran.
 // Any admin may upload and delete media, not just super admins.
@@ -37,6 +39,17 @@ export const mediaAdminRoutes: FastifyPluginCallbackZod = (app, _opts, done) => 
       const media = await saveMedia(app.prisma, app.s3, request.user.id, request.body);
       return reply.status(201).send({ media });
     },
+  );
+
+  app.get(
+    '/api/admin/media',
+    {
+      schema: {
+        querystring: MediaListQuerySchema,
+        response: { 200: MediaListResponseSchema },
+      },
+    },
+    (request) => listMedia(app.prisma, app.s3, request.query),
   );
 
   app.delete(
