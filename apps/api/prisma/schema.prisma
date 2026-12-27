@@ -1,7 +1,6 @@
 // Prisma schema for the NSBE website.
 //
 // Models are added by the engineer who owns them (see docs/engineers/*.md).
-// The first model and migration, `User`, is Elmer's hand-written task.
 //
 // Conventions:
 //   - Models: PascalCase singular, mapped to snake_case plural tables with @@map("...")

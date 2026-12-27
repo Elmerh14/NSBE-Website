@@ -13,16 +13,11 @@ One engineer, **Elmer**, owns the whole repo: every feature, end to end.
 1. Read the brief: `docs/engineers/elmer.md`. Its **Progress** section is the handoff log; update it at the end of each session.
 2. Check `git status` / `git log` in case the brief is out of date.
 
-## Hand-written work — do not write it
+## Hand-written work
 
-The brief lists **hand-written tasks**. Elmer writes these personally, to learn every layer: database, API, security, frontend and infra.
+There are no open hand-written tasks. On 2026-12-26 Elmer handed all the remaining ones to the agent, so you may write any part of the project. If Elmer later adds a task to "Hand-written tasks" in the brief, don't write that one: explain, hint and review instead, unless Elmer explicitly asks you to write it.
 
-For any hand-written task:
-
-- **Do not** write, generate, complete or paste the implementation. That includes "starter" versions, near-complete snippets and autocomplete-style fill-ins.
-- **Do** explain the concepts, point to docs, describe the steps in plain words, answer questions, give small hints when they're stuck, and review their code once they've written it.
-- If asked to "just write it", remind them it's on the hand-written list. If they insist, they can say so explicitly, and the PR must then list the file under "Hand-written" as **not** hand-written.
-- You may still write the surrounding code, such as tests, types, and files that call into theirs, as long as it doesn't do the hand-written part for them.
+In the PR's **Hand-written** section, list only what Elmer wrote personally; otherwise write "None".
 
 ## Commands
 
