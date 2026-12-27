@@ -54,7 +54,7 @@ packages/
   ui/           shadcn/ui components + theme tokens (globals.css), shared by web + admin
 docs/
   architecture.md
-  engineers/    elmer.md: the engineer's brief, hand-written tasks and progress log
+  engineers/    elmer.md: the engineer's brief and progress log
 AGENTS.md       rules for every coding agent (Codex reads it directly)
 CLAUDE.md       imports AGENTS.md for Claude Code
 .env.example    every env var the apps need, no secrets
@@ -230,9 +230,7 @@ Elmer is the only engineer and owns every feature end to end: Prisma model → A
 
 ### Hand-written work
 
-Most of the work is AI-assisted. A set of tasks is written **by hand**, chosen so Elmer writes a piece of every layer. Coding agents must not write these; they explain, hint and review instead (see `AGENTS.md`). The list is in [`docs/engineers/elmer.md`](engineers/elmer.md).
-
-Every PR lists its hand-written files in the PR template, and the author should be able to explain them line by line.
+Elmer wrote parts of the database, auth, admin login and CI by hand. The rest is written by coding agents and reviewed by Elmer. The Progress table in [`docs/engineers/elmer.md`](engineers/elmer.md) shows who wrote what, and every PR lists any hand-written files.
 
 ## Milestones
 
