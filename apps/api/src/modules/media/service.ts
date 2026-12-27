@@ -13,6 +13,8 @@ import {
   isAllowedMediaMime,
   type Media,
   MEDIA_RULES,
+  type MediaListQuery,
+  type MediaListResponse,
   type UploadUrlRequest,
   type UploadUrlResponse,
 } from '@nsbe/shared';
@@ -22,6 +24,7 @@ import type { Media as MediaRow, PrismaClient } from '../../generated/prisma/cli
 import { Prisma } from '../../generated/prisma/client';
 import { AppError } from '../../lib/errors';
 import type { S3Storage } from '../../lib/s3';
+import { signMediaUrl } from './media-url';
 
 // Long enough to start an upload, short enough that a leaked URL is soon useless.
 export const UPLOAD_URL_EXPIRES_IN_SECONDS = 5 * 60;
@@ -81,9 +84,10 @@ export async function createUploadUrl(
   return { uploadUrl, s3Key, expiresInSeconds: UPLOAD_URL_EXPIRES_IN_SECONDS };
 }
 
-function toMedia(row: MediaRow): Media {
+async function toMedia(s3: S3Storage, row: MediaRow): Promise<Media> {
   return {
     ...row,
+    url: await signMediaUrl(s3, row.s3Key),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -128,8 +132,14 @@ export async function saveMedia(
     throw new AppError(400, 'UNSUPPORTED_MEDIA_TYPE', 'The uploaded file is not an allowed type');
   }
 
+  // Screen readers need it, so an image can't be saved without a description.
+  if (MEDIA_RULES[mime].type === 'IMAGE' && !alt) {
+    throw new AppError(400, 'ALT_TEXT_REQUIRED', 'Images need alt text describing them');
+  }
+
+  let row: MediaRow;
   try {
-    const row = await client.media.create({
+    row = await client.media.create({
       data: {
         s3Key,
         type: MEDIA_RULES[mime].type,
@@ -140,7 +150,6 @@ export async function saveMedia(
         uploadedById,
       },
     });
-    return toMedia(row);
   } catch (error) {
     // Two saves of the same key at once: the unique index stops the second.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -148,6 +157,28 @@ export async function saveMedia(
     }
     throw error;
   }
+  return toMedia(s3, row);
+}
+
+// One page of the media library, newest first.
+export async function listMedia(
+  client: PrismaClient,
+  s3: S3Storage,
+  { page, pageSize, type }: MediaListQuery,
+): Promise<MediaListResponse> {
+  const where = type ? { type } : {};
+  const [rows, total] = await Promise.all([
+    client.media.findMany({
+      where,
+      // id breaks ties, so an item can't appear on two pages.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    client.media.count({ where }),
+  ]);
+  const items = await Promise.all(rows.map((row) => toMedia(s3, row)));
+  return { items, page, pageSize, total };
 }
 
 // Deletes the record, then the file. A file still in use is refused (409), so no page is

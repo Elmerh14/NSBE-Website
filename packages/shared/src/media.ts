@@ -38,6 +38,8 @@ export function isAllowedMediaMime(mime: string): mime is AllowedMediaMime {
 export const MediaSchema = z.object({
   id: z.number().int(),
   s3Key: z.string().min(1),
+  /** Presigned link to the private file. Expires, so never store it. */
+  url: z.url(),
   type: MediaTypeSchema,
   mime: z.string().min(1),
   width: z.number().int().positive().nullable(),
@@ -68,12 +70,15 @@ export type UploadUrlResponse = z.infer<typeof UploadUrlResponseSchema>;
  * Body for POST /api/admin/media (save the record after a successful upload).
  * No type or mime: the API reads those from the stored file, not from the browser.
  * Width and height come from the browser, which reads them while uploading.
+ * Alt text is required for images; the API checks that once it knows the file's type.
  */
+export const AltTextSchema = z.string().trim().max(500, 'Use 500 characters or fewer');
+
 export const CreateMediaRequestSchema = z.strictObject({
   s3Key: z.string().min(1),
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
-  alt: z.string().trim().max(500).optional(),
+  alt: AltTextSchema.optional(),
 });
 export type CreateMediaRequest = z.infer<typeof CreateMediaRequestSchema>;
 

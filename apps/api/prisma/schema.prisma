@@ -105,7 +105,8 @@ model Event {
   endsAt      DateTime? @map("ends_at") @db.Timestamptz(3)
   location    String
   rsvpLink    String?   @map("rsvp_link")
-  // TODO: imageMediaId once Yahya's Media model lands
+  // TODO: add imageMediaId (optional relation to Media) with the events editor, and add the new
+  // relation to the _count in deleteMedia (modules/media/service.ts)
 
   @@index([startsAt])
   @@map("events")
