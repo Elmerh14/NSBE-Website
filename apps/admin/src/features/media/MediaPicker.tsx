@@ -13,12 +13,14 @@ type MediaPickerProps = {
   /** Only offer this kind of file. Leave out to allow both. */
   type?: MediaType;
   value: PickedMedia | null;
+  /** Hide the Remove button, for a field that can't be empty. */
+  required?: boolean;
   onChange: (media: PickedMedia | null) => void;
 };
 
 // The form field for a photo or video: a preview plus buttons to choose, change or remove it.
 // Removing only clears the field; the file stays in the library.
-export function MediaPicker({ type, value, onChange }: MediaPickerProps) {
+export function MediaPicker({ type, value, required = false, onChange }: MediaPickerProps) {
   const [open, setOpen] = useState(false);
   const noun = type ? NOUNS[type] : 'file';
 
@@ -37,7 +39,7 @@ export function MediaPicker({ type, value, onChange }: MediaPickerProps) {
         >
           {value ? `Change ${noun}` : `Choose ${noun}`}
         </Button>
-        {value && (
+        {value && !required && (
           <Button
             type="button"
             variant="ghost"

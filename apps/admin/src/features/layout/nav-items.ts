@@ -1,5 +1,5 @@
 import type { Role } from '@nsbe/shared';
-import { Images, LayoutDashboard, type LucideIcon, Settings, Users } from 'lucide-react';
+import { Images, LayoutDashboard, type LucideIcon, PanelTop, Settings, Users } from 'lucide-react';
 
 export type NavItem = {
   title: string;
@@ -12,6 +12,7 @@ export type NavItem = {
 // Every page in the sidebar. Add your page here when you add its route in router.tsx.
 export const NAV_ITEMS: readonly NavItem[] = [
   { title: 'Dashboard', to: '/', icon: LayoutDashboard },
+  { title: 'Hero', to: '/hero', icon: PanelTop },
   { title: 'Media', to: '/media', icon: Images },
   { title: 'Settings', to: '/settings', icon: Settings },
   { title: 'Users', to: '/users', icon: Users, roles: ['SUPER_ADMIN'] },

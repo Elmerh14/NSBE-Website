@@ -215,7 +215,7 @@ export async function updateMedia(
 }
 
 // Deletes the record, then the file. A file still in use is refused (409), so no page is
-// left with a missing image. Add each new relation to Media (hero, events, sponsors,
+// left with a missing image. Add each new relation to Media (events, sponsors,
 // gallery) to the _count below, or deleting would silently clear it.
 export async function deleteMedia(
   client: PrismaClient,
@@ -225,7 +225,7 @@ export async function deleteMedia(
 ): Promise<void> {
   const media = await client.media.findUnique({
     where: { id },
-    select: { s3Key: true, _count: { select: { leadershipMembers: true } } },
+    select: { s3Key: true, _count: { select: { leadershipMembers: true, heroes: true } } },
   });
   if (!media) {
     throw new AppError(404, 'MEDIA_NOT_FOUND', 'Media not found');
@@ -241,7 +241,15 @@ export async function deleteMedia(
 
   // Record first: if removing the file then fails, all that's left is an unused file in the
   // bucket, not a record pointing at nothing.
-  await client.media.delete({ where: { id } });
+  try {
+    await client.media.delete({ where: { id } });
+  } catch (error) {
+    // Put to use between the check and the delete, and the database refused.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+      throw new AppError(409, 'MEDIA_IN_USE', 'This file is in use. Remove it there first.');
+    }
+    throw error;
+  }
   try {
     await s3.client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: media.s3Key }));
   } catch (error) {
