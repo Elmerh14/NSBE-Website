@@ -15,6 +15,8 @@ import {
   MEDIA_RULES,
   type MediaListQuery,
   type MediaListResponse,
+  type MediaType,
+  type UpdateMediaRequest,
   type UploadUrlRequest,
   type UploadUrlResponse,
 } from '@nsbe/shared';
@@ -97,6 +99,13 @@ function isNotFound(error: unknown): boolean {
   return error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404;
 }
 
+// Screen readers need it, so an image can't be left without a description.
+function requireAltForImage(type: MediaType, alt: string | undefined): void {
+  if (type === 'IMAGE' && !alt) {
+    throw new AppError(400, 'ALT_TEXT_REQUIRED', 'Images need alt text describing them');
+  }
+}
+
 // Step 3 of an upload: record a file the browser has put in the bucket.
 // The type and mime come from Filebase's copy of the file, never from the browser,
 // so a record can't claim a file is something it isn't, or point at nothing.
@@ -132,10 +141,7 @@ export async function saveMedia(
     throw new AppError(400, 'UNSUPPORTED_MEDIA_TYPE', 'The uploaded file is not an allowed type');
   }
 
-  // Screen readers need it, so an image can't be saved without a description.
-  if (MEDIA_RULES[mime].type === 'IMAGE' && !alt) {
-    throw new AppError(400, 'ALT_TEXT_REQUIRED', 'Images need alt text describing them');
-  }
+  requireAltForImage(MEDIA_RULES[mime].type, alt);
 
   let row: MediaRow;
   try {
@@ -179,6 +185,33 @@ export async function listMedia(
   ]);
   const items = await Promise.all(rows.map((row) => toMedia(s3, row)));
   return { items, page, pageSize, total };
+}
+
+export async function updateMedia(
+  client: PrismaClient,
+  s3: S3Storage,
+  id: number,
+  { alt }: UpdateMediaRequest,
+): Promise<Media> {
+  const media = await client.media.findUnique({ where: { id }, select: { type: true } });
+  if (!media) {
+    throw new AppError(404, 'MEDIA_NOT_FOUND', 'Media not found');
+  }
+  requireAltForImage(media.type, alt);
+
+  try {
+    const row = await client.media.update({
+      where: { id },
+      data: { alt: alt === '' ? null : alt },
+    });
+    return await toMedia(s3, row);
+  } catch (error) {
+    // Someone deleted it between the check and the update.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+      throw new AppError(404, 'MEDIA_NOT_FOUND', 'Media not found');
+    }
+    throw error;
+  }
 }
 
 // Deletes the record, then the file. A file still in use is refused (409), so no page is

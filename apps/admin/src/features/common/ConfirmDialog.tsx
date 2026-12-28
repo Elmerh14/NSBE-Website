@@ -9,27 +9,25 @@ import {
 } from '@nsbe/ui/components/alert-dialog';
 import { Button } from '@nsbe/ui/components/button';
 
-import { userErrorMessage } from './user-text';
-
 type ConfirmDialogProps = {
   title: string;
   description: string;
   confirmLabel: string;
   destructive?: boolean;
   isPending: boolean;
-  error: unknown;
+  errorMessage: string | null;
   onConfirm: () => void;
   onClose: () => void;
 };
 
-// "Are you sure?" for reset password and deactivate. The caller owns the request.
+// "Are you sure?" before an action. The caller owns the request and words its errors.
 export function ConfirmDialog({
   title,
   description,
   confirmLabel,
   destructive = false,
   isPending,
-  error,
+  errorMessage,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
@@ -46,9 +44,9 @@ export function ConfirmDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        {error !== null && (
+        {errorMessage !== null && (
           <p role="alert" className="text-destructive text-sm">
-            {userErrorMessage(error)}
+            {errorMessage}
           </p>
         )}
 

@@ -10,11 +10,12 @@ import type { useUploadMedia } from './useUploadMedia';
 type MediaUploadProps = {
   type?: MediaType;
   uploader: ReturnType<typeof useUploadMedia>;
+  submitLabel: string;
   onUploaded: (media: Media) => void;
 };
 
 // Choose a file, then describe and upload it.
-export function MediaUpload({ type, uploader, onUploaded }: MediaUploadProps) {
+export function MediaUpload({ type, uploader, submitLabel, onUploaded }: MediaUploadProps) {
   const [chosen, setChosen] = useState<ChosenFile | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Counts choices, so a slow file can't replace one chosen after it.
@@ -56,6 +57,7 @@ export function MediaUpload({ type, uploader, onUploaded }: MediaUploadProps) {
       <UploadForm
         chosen={chosen}
         uploader={uploader}
+        submitLabel={submitLabel}
         onUploaded={onUploaded}
         onChangeFile={() => {
           uploader.reset();

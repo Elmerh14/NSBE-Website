@@ -23,7 +23,8 @@ export const MEDIA_RULES = {
   'image/jpeg': { type: 'IMAGE', extension: 'jpg', maxBytes: 10 * MIB },
   'image/png': { type: 'IMAGE', extension: 'png', maxBytes: 10 * MIB },
   'image/webp': { type: 'IMAGE', extension: 'webp', maxBytes: 10 * MIB },
-  'video/mp4': { type: 'VIDEO', extension: 'mp4', maxBytes: 100 * MIB },
+  // Filebase's free plan refuses larger videos (403 AccountProblem). Raise this if the plan changes.
+  'video/mp4': { type: 'VIDEO', extension: 'mp4', maxBytes: 25 * MIB },
 } as const satisfies Record<string, { type: MediaType; extension: string; maxBytes: number }>;
 
 export type AllowedMediaMime = keyof typeof MEDIA_RULES;
@@ -82,7 +83,14 @@ export const CreateMediaRequestSchema = z.strictObject({
 });
 export type CreateMediaRequest = z.infer<typeof CreateMediaRequestSchema>;
 
-/** Response from POST /api/admin/media */
+/**
+ * Body for PATCH /api/admin/media/:id. Alt text is the only thing that can change; a different
+ * file is a new upload. '' clears it, which the API allows for videos only.
+ */
+export const UpdateMediaRequestSchema = z.strictObject({ alt: AltTextSchema });
+export type UpdateMediaRequest = z.infer<typeof UpdateMediaRequestSchema>;
+
+/** Response from POST /api/admin/media and PATCH /api/admin/media/:id */
 export const MediaResponseSchema = z.object({ media: MediaSchema });
 export type MediaResponse = z.infer<typeof MediaResponseSchema>;
 
@@ -102,7 +110,7 @@ export const MediaListResponseSchema = z.object({
 });
 export type MediaListResponse = z.infer<typeof MediaListResponseSchema>;
 
-/** Params for DELETE /api/admin/media/:id. Route params arrive as strings. */
+/** Params for PATCH and DELETE /api/admin/media/:id. Route params arrive as strings. */
 export const MediaIdParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
 });

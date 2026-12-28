@@ -1,17 +1,29 @@
 import type { Media, MediaType } from '@nsbe/shared';
 import { Button } from '@nsbe/ui/components/button';
+import { cn } from '@nsbe/ui/lib/utils';
 import { Play } from 'lucide-react';
 
 import { MediaPreview } from './MediaPreview';
 import { useMediaList } from './useMediaList';
 
+const EMPTY_TEXT = { IMAGE: 'No images uploaded yet.', VIDEO: 'No videos uploaded yet.' } as const;
+
 type MediaLibraryProps = {
   type?: MediaType;
+  /** What clicking a file does, for screen readers: "Use <alt text>". */
+  actionLabel: string;
+  gridClassName?: string;
   onSelect: (media: Media) => void;
   onUploadClick: () => void;
 };
 
-export function MediaLibrary({ type, onSelect, onUploadClick }: MediaLibraryProps) {
+export function MediaLibrary({
+  type,
+  actionLabel,
+  gridClassName,
+  onSelect,
+  onUploadClick,
+}: MediaLibraryProps) {
   const list = useMediaList(type);
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
 
@@ -35,7 +47,9 @@ export function MediaLibrary({ type, onSelect, onUploadClick }: MediaLibraryProp
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 py-8">
-        <p className="text-muted-foreground text-sm">Nothing uploaded yet.</p>
+        <p className="text-muted-foreground text-sm">
+          {type ? EMPTY_TEXT[type] : 'Nothing uploaded yet.'}
+        </p>
         <Button type="button" size="sm" onClick={onUploadClick}>
           Upload a file
         </Button>
@@ -45,12 +59,12 @@ export function MediaLibrary({ type, onSelect, onUploadClick }: MediaLibraryProp
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="grid grid-cols-2 gap-3 p-1 sm:grid-cols-4">
+      <ul className={cn('grid grid-cols-2 gap-3 p-1 sm:grid-cols-4', gridClassName)}>
         {items.map((media) => (
           <li key={media.id}>
             <button
               type="button"
-              aria-label={`Use ${media.alt ?? `file ${String(media.id)}`}`}
+              aria-label={`${actionLabel} ${media.alt ?? `file ${String(media.id)}`}`}
               title={media.alt ?? undefined}
               className="focus-visible:ring-ring/50 hover:ring-primary relative block aspect-square w-full cursor-pointer overflow-hidden rounded-lg ring-1 ring-transparent outline-none hover:ring-2 focus-visible:ring-3"
               onClick={() => {

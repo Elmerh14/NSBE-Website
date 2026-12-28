@@ -83,7 +83,7 @@ describe('POST /api/admin/media/upload-url', () => {
   });
 
   it('signs the content type and size, so the upload must match what was asked for', async () => {
-    const res = await requestUploadUrl({ mime: 'video/mp4', size: 50 * MIB });
+    const res = await requestUploadUrl({ mime: 'video/mp4', size: 20 * MIB });
 
     const url = new URL(UploadUrlResponseSchema.parse(res.json()).uploadUrl);
     const signed = url.searchParams.get('X-Amz-SignedHeaders')?.split(';');
@@ -141,8 +141,8 @@ describe('POST /api/admin/media/upload-url', () => {
   });
 
   it('allows a video larger than the image limit, up to its own limit', async () => {
-    const ok = await requestUploadUrl({ mime: 'video/mp4', size: 100 * MIB });
-    const tooBig = await requestUploadUrl({ mime: 'video/mp4', size: 100 * MIB + 1 });
+    const ok = await requestUploadUrl({ mime: 'video/mp4', size: 25 * MIB });
+    const tooBig = await requestUploadUrl({ mime: 'video/mp4', size: 25 * MIB + 1 });
 
     expect(ok.statusCode).toBe(200);
     expect(tooBig.statusCode).toBe(400);
@@ -170,6 +170,7 @@ type FakeStorage = {
   deletedKeys: string[];
   failFileDelete: boolean;
   failCreateAsDuplicate: boolean;
+  failUpdateAsMissing: boolean;
 };
 
 function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStorage {
@@ -179,6 +180,7 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
     deletedKeys: [],
     failFileDelete: false,
     failCreateAsDuplicate: false,
+    failUpdateAsMissing: false,
   };
   let nextId = 1;
 
@@ -240,6 +242,26 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
     Promise.resolve(
       store.rows.filter((r) => !where.type || r.type === where.type).length,
     )) as never);
+
+  vi.spyOn(app.prisma.media, 'update').mockImplementation((({
+    where,
+    data,
+  }: {
+    where: { id: number };
+    data: Partial<Media>;
+  }) => {
+    const row = store.rows.find((r) => r.id === where.id);
+    if (!row || store.failUpdateAsMissing) {
+      return Promise.reject(
+        new Prisma.PrismaClientKnownRequestError('Record not found', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+    }
+    Object.assign(row, data);
+    return Promise.resolve({ ...row });
+  }) as never);
 
   vi.spyOn(app.prisma.media, 'delete').mockImplementation((({
     where,
@@ -522,6 +544,87 @@ describe('saving and deleting media', () => {
       expect(res.statusCode).toBe(400);
       expect(errorCode(res)).toBe('VALIDATION_ERROR');
     });
+  });
+
+  describe('PATCH /api/admin/media/:id', () => {
+    function update(id: number | string, payload: object, user: User | null = OFFICER) {
+      return app.inject({
+        method: 'PATCH',
+        url: `/api/admin/media/${String(id)}`,
+        payload,
+        cookies: auth(user),
+      });
+    }
+
+    it('rejects a caller who is not logged in', async () => {
+      addRow({ alt: 'Old' });
+
+      const res = await update(7, { alt: 'New' }, null);
+
+      expect(res.statusCode).toBe(401);
+      expect(store.rows[0]?.alt).toBe('Old');
+    });
+
+    it('changes the alt text, trimmed, and returns the media with a link', async () => {
+      addRow({ alt: 'Old' });
+
+      const res = await update(7, { alt: '  Members at the career fair ' });
+
+      expect(res.statusCode).toBe(200);
+      const { media } = MediaResponseSchema.parse(res.json());
+      expect(media).toMatchObject({ id: 7, alt: 'Members at the career fair' });
+      expect(media.url).toContain(KEY);
+      expect(store.rows[0]?.alt).toBe('Members at the career fair');
+    });
+
+    it('refuses to clear the alt text of an image', async () => {
+      addRow({ alt: 'Old' });
+
+      const res = await update(7, { alt: '   ' });
+
+      expect(res.statusCode).toBe(400);
+      expect(errorCode(res)).toBe('ALT_TEXT_REQUIRED');
+      expect(store.rows[0]?.alt).toBe('Old');
+    });
+
+    it('lets a video have its description cleared, stored as null', async () => {
+      addRow({ type: 'VIDEO', mime: 'video/mp4', alt: 'Old' });
+
+      const res = await update(7, { alt: '' });
+
+      expect(res.statusCode).toBe(200);
+      expect(store.rows[0]?.alt).toBeNull();
+    });
+
+    it('returns 404 for media that does not exist', async () => {
+      const res = await update(99, { alt: 'New' });
+
+      expect(res.statusCode).toBe(404);
+      expect(errorCode(res)).toBe('MEDIA_NOT_FOUND');
+    });
+
+    it('returns 404 if the media is deleted while it is being updated', async () => {
+      addRow({ alt: 'Old' });
+      store.failUpdateAsMissing = true;
+
+      const res = await update(7, { alt: 'New' });
+
+      expect(res.statusCode).toBe(404);
+      expect(errorCode(res)).toBe('MEDIA_NOT_FOUND');
+    });
+
+    it.each([{}, { alt: 'New', type: 'VIDEO' }, { alt: 'a'.repeat(501) }])(
+      'rejects a malformed body (%#)',
+      async (payload) => {
+        addRow({ alt: 'Old' });
+
+        const res = await update(7, payload);
+
+        expect(res.statusCode).toBe(400);
+        expect(errorCode(res)).toBe('VALIDATION_ERROR');
+        expect(store.rows[0]?.alt).toBe('Old');
+      },
+    );
   });
 
   describe('DELETE /api/admin/media/:id', () => {
