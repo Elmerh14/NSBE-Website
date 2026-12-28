@@ -66,6 +66,15 @@ export function altFormSchema(type: MediaType) {
   });
 }
 
+// For saving alt text or deleting a file from the library.
+export function mediaErrorMessage(error: Error): string {
+  if (isApiError(error, 'MEDIA_NOT_FOUND')) return 'This file has already been deleted.';
+  if (isApiError(error, 'MEDIA_IN_USE') || isApiError(error, 'ALT_TEXT_REQUIRED')) {
+    return error.message;
+  }
+  return 'Something went wrong. Check your connection and try again.';
+}
+
 export function uploadErrorMessage(error: Error): string {
   if (
     isApiError(error, 'FILE_TOO_LARGE') ||

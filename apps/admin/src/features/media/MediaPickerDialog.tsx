@@ -59,6 +59,7 @@ export function MediaPickerDialog({ type, onSelect, onClose }: MediaPickerDialog
           <TabsContent value="library" className="min-h-0 overflow-y-auto">
             <MediaLibrary
               type={type}
+              actionLabel="Use"
               onSelect={onSelect}
               onUploadClick={() => {
                 setTab('upload');
@@ -66,7 +67,12 @@ export function MediaPickerDialog({ type, onSelect, onClose }: MediaPickerDialog
             />
           </TabsContent>
           <TabsContent value="upload" className="min-h-0 overflow-y-auto p-1">
-            <MediaUpload type={type} uploader={uploader} onUploaded={onSelect} />
+            <MediaUpload
+              type={type}
+              uploader={uploader}
+              submitLabel="Upload and use"
+              onUploaded={onSelect}
+            />
           </TabsContent>
         </Tabs>
       </DialogContent>

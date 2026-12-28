@@ -4,10 +4,12 @@ import { cn } from '@nsbe/ui/lib/utils';
 type MediaPreviewProps = {
   media: Pick<Media, 'url' | 'type' | 'alt'>;
   className?: string;
+  /** Let a video be played. */
+  controls?: boolean;
 };
 
-// A still picture of an image or video. Videos show their first frame and don't play.
-export function MediaPreview({ media, className }: MediaPreviewProps) {
+// An image or video. Without `controls`, a video just shows its first frame.
+export function MediaPreview({ media, className, controls = false }: MediaPreviewProps) {
   if (media.type === 'VIDEO') {
     return (
       <video
@@ -15,7 +17,8 @@ export function MediaPreview({ media, className }: MediaPreviewProps) {
         aria-label={media.alt ?? 'Video'}
         className={cn('bg-muted', className)}
         preload="metadata"
-        muted
+        controls={controls}
+        muted={!controls}
         playsInline
       />
     );

@@ -192,13 +192,13 @@ There is **no local infrastructure** (no Docker). Elmer provisions the hosted se
 
 ## Hosting
 
-| Piece     | Service                           | Notes                                                                                                              |
-| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Database  | Neon (free tier)                  | Pooled URL for the app, direct URL for migrations                                                                  |
-| Media     | Filebase (free plan)              | 5 GB, one private bucket; media served via presigned GET URLs. Any S3-compatible store works by changing env vars. |
-| Frontends | Cloudflare Pages                  | Two projects, `web` and `admin`, each with PR preview deploys                                                      |
-| API       | Render (Docker)                   | Free tier sleeps when idle; consider the ~$7/mo plan at launch                                                     |
-| Domain    | Custom domain or school subdomain | **Required.** Cookies only work when web, admin and API share one parent domain.                                   |
+| Piece     | Service                           | Notes                                                                                                                                       |
+| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database  | Neon (free tier)                  | Pooled URL for the app, direct URL for migrations                                                                                           |
+| Media     | Filebase (free plan)              | 5 GB, one private bucket, videos up to 25 MB each; media served via presigned GET URLs. Any S3-compatible store works by changing env vars. |
+| Frontends | Cloudflare Pages                  | Two projects, `web` and `admin`, each with PR preview deploys                                                                               |
+| API       | Render (Docker)                   | Free tier sleeps when idle; consider the ~$7/mo plan at launch                                                                              |
+| Domain    | Custom domain or school subdomain | **Required.** Cookies only work when web, admin and API share one parent domain.                                                            |
 
 The public site caches content (`Cache-Control` + TanStack Query), so a sleeping API doesn't leave the page blank.
 

@@ -1,9 +1,10 @@
 import type { AdminUser, TemporaryPasswordResponse } from '@nsbe/shared';
 
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { RoleDialog } from './RoleDialog';
 import { useChangeUserRole } from './useChangeUserRole';
 import { useDeactivateUser } from './useDeactivateUser';
+import { userErrorMessage } from './user-text';
 import { useReactivateUser } from './useReactivateUser';
 import { useResetUserPassword } from './useResetUserPassword';
 
@@ -65,7 +66,7 @@ export function UserActionDialog({ action, onClose, onTemporaryPassword }: UserA
           description="Their current password stops working and they are signed out everywhere. You'll get a new temporary password to send them."
           confirmLabel={resetPassword.isPending ? 'Resetting…' : 'Reset password'}
           isPending={resetPassword.isPending}
-          error={resetPassword.error}
+          errorMessage={resetPassword.error && userErrorMessage(resetPassword.error)}
           onConfirm={() => {
             resetPassword.mutate(undefined, { onSuccess: onTemporaryPassword });
           }}
@@ -80,7 +81,7 @@ export function UserActionDialog({ action, onClose, onTemporaryPassword }: UserA
           confirmLabel={deactivate.isPending ? 'Deactivating…' : 'Deactivate'}
           destructive
           isPending={deactivate.isPending}
-          error={deactivate.error}
+          errorMessage={deactivate.error && userErrorMessage(deactivate.error)}
           onConfirm={() => {
             deactivate.mutate(undefined, { onSuccess: onClose });
           }}
