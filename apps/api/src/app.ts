@@ -18,6 +18,7 @@ import { ACCESS_TOKEN_COOKIE } from './modules/auth/cookies';
 import { toCurrentUser } from './modules/auth/jwt';
 import { authRoutes } from './modules/auth/routes';
 import { eventsRoutes } from './modules/events/routes';
+import { heroRoutes } from './modules/hero/routes';
 import { settingsRoutes } from './modules/settings/routes';
 
 // Fastify's own client errors (bad JSON, payload too large, ...) carry a 4xx status.
@@ -86,6 +87,7 @@ export async function buildApp(config: Config) {
 
   await app.register(authRoutes);
   await app.register(eventsRoutes);
+  await app.register(heroRoutes);
   await app.register(settingsRoutes);
   // All /api/admin/* routes live inside this plugin, behind requireAuth.
   await app.register(adminRoutes);

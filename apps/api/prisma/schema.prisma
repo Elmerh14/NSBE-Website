@@ -72,6 +72,7 @@ model Media {
 
   uploadedBy        User?              @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   leadershipMembers LeadershipMember[]
+  heroes            Hero[]
 
   @@map("media")
 }
@@ -125,4 +126,22 @@ model SiteSettings {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("site_settings")
+}
+
+// The top of the home page. A singleton like SiteSettings: only id 1, enforced by a CHECK
+// constraint in the migration. No row until an admin first saves it.
+model Hero {
+  id          Int      @id @default(1)
+  headline    String
+  subheadline String?
+  ctaText     String?  @map("cta_text")
+  ctaLink     String?  @map("cta_link")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Restrict: the file can't be deleted while the hero uses it.
+  mediaId Int   @map("media_id")
+  media   Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([mediaId])
+  @@map("hero")
 }

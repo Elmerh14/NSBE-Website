@@ -164,13 +164,14 @@ describe('POST /api/admin/media/upload-url', () => {
 
 // In-memory stand-ins for the media table and the bucket, for the save and delete routes.
 type FakeStorage = {
-  rows: (Media & { uses: number })[];
+  rows: (Media & { uses: number; heroUses?: number })[];
   // Files in the bucket, by key.
   files: Map<string, { ContentType: string; ContentLength: number }>;
   deletedKeys: string[];
   failFileDelete: boolean;
   failCreateAsDuplicate: boolean;
   failUpdateAsMissing: boolean;
+  failDeleteAsInUse: boolean;
 };
 
 function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStorage {
@@ -181,6 +182,7 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
     failFileDelete: false,
     failCreateAsDuplicate: false,
     failUpdateAsMissing: false,
+    failDeleteAsInUse: false,
   };
   let nextId = 1;
 
@@ -196,7 +198,9 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
     );
     if (!row) return Promise.resolve(null);
     return Promise.resolve(
-      select?._count ? { ...row, _count: { leadershipMembers: row.uses } } : { ...row },
+      select?._count
+        ? { ...row, _count: { leadershipMembers: row.uses, heroes: row.heroUses ?? 0 } }
+        : { ...row },
     );
   }) as never);
 
@@ -268,6 +272,14 @@ function installFakeStorage(app: Awaited<ReturnType<typeof buildApp>>): FakeStor
   }: {
     where: { id: number };
   }) => {
+    if (store.failDeleteAsInUse) {
+      return Promise.reject(
+        new Prisma.PrismaClientKnownRequestError('Foreign key constraint failed', {
+          code: 'P2003',
+          clientVersion: 'test',
+        }),
+      );
+    }
     store.rows = store.rows.filter((r) => r.id !== where.id);
     return Promise.resolve({});
   }) as never);
@@ -337,7 +349,7 @@ describe('saving and deleting media', () => {
     return ApiErrorSchema.parse(res.json()).error.code;
   }
 
-  function addRow(overrides: Partial<Media & { uses: number }> = {}) {
+  function addRow(overrides: Partial<FakeStorage['rows'][number]> = {}) {
     const now = new Date('2026-12-01T00:00:00Z');
     const row = {
       id: 7,
@@ -664,6 +676,27 @@ describe('saving and deleting media', () => {
       expect(errorCode(res)).toBe('MEDIA_IN_USE');
       expect(ApiErrorSchema.parse(res.json()).error.message).toContain('2 places');
       expect(store.rows).toHaveLength(1);
+      expect(store.deletedKeys).toEqual([]);
+    });
+
+    it('refuses to delete the file shown in the hero', async () => {
+      addRow({ heroUses: 1 });
+
+      const res = await remove(7);
+
+      expect(res.statusCode).toBe(409);
+      expect(errorCode(res)).toBe('MEDIA_IN_USE');
+      expect(store.rows).toHaveLength(1);
+    });
+
+    it('gives the same 409, and keeps the file, if it is put to use during the delete', async () => {
+      addRow();
+      store.failDeleteAsInUse = true;
+
+      const res = await remove(7);
+
+      expect(res.statusCode).toBe(409);
+      expect(errorCode(res)).toBe('MEDIA_IN_USE');
       expect(store.deletedKeys).toEqual([]);
     });
 

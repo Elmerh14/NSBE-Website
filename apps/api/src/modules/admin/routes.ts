@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod, FastifyPluginCallbackZod } from 'fastify-ty
 
 import { checkAccount } from '../auth/check-account';
 import { requireAuth } from '../auth/require-auth';
+import { heroAdminRoutes } from '../hero/routes';
 import { mediaAdminRoutes } from '../media/routes';
 import { settingsAdminRoutes } from '../settings/routes';
 import { usersAdminRoutes } from '../users/routes';
@@ -16,6 +17,7 @@ export const ADMIN_PLUGINS: AdminPlugin[] = [
   usersAdminRoutes,
   settingsAdminRoutes,
   mediaAdminRoutes,
+  heroAdminRoutes,
 ];
 
 export const adminRoutes: FastifyPluginCallbackZod<{ plugins?: AdminPlugin[] }> = (
